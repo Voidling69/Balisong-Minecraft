@@ -17,23 +17,26 @@ import java.util.List;
 import org.lwjgl.glfw.GLFW;
 
 public class BalisongClient implements ClientModInitializer {
-    private static final float DURATION_MS = 4200f;
+    private static final float DURATION_MS = 5000f;
     private static final float HOLD_MS = 300f;
 
     // time, wrist, blade, handle A, handle B, finger grip (thumb, index, middle, ring, pinky), blade tilt
     private static final float[][] FRAMES = {
         {0.00f,   0, 180, 180, 180,  1f,  1f,  1f,  1f,  1f,   0},
-        {0.07f, -20, 180, 180,   0, .8f,  1f, .1f,  0f,  0f,   0},
-        {0.13f,  20, 360, 180,   0, .2f,  1f,  0f,  0f,  0f,   0},
-        {0.20f, -30, 360, 180, 540,  0f,  1f, .3f, .1f,  0f,   0},
-        {0.27f,   0, 360, 180, 540,  1f,  1f,  1f,  1f,  1f,   0},
-        {0.38f, -30, 360, 180, 540,  1f,  1f,  1f,  1f, .7f,  62},  // show one side
-        {0.52f, -40, 360, 180, 540,  1f,  1f,  1f,  1f, .7f,  48},
-        {0.64f,  22, 360, 180, 540,  1f,  1f,  1f,  1f,  1f, -58},  // roll to the other
-        {0.77f,  30, 360, 180, 540,  1f,  1f,  1f,  1f,  1f, -45},
-        {0.85f, -15, 360, 180, 360,  0f,  1f, .2f,  0f,  0f,   0},  // loose handle flick
-        {0.93f,   8, 360, 180, 540,  1f,  1f,  1f, .8f, .4f,   0},  // catch
-        {1.00f,   0, 360, 180, 540,  1f,  1f,  1f,  1f,  1f,   0},
+        {0.06f, -25, 180, 180, -20, .8f,  1f, .1f,  0f,  0f,   0},  // bite handle flies up
+        {0.12f,  25, 360, 180,   0, .1f,  1f,  0f,  0f,  0f,   0},  // blade swings out
+        {0.18f, -35, 360, 180, 540,  0f,  1f, .5f, .2f,  0f,   0},  // handle rollover
+        {0.24f,  20, 360, 180, 540,  1f,  1f,  1f,  1f,  1f,   0},  // catch
+        {0.34f, -30, 360, 180, 540,  1f,  1f,  1f,  1f, .8f,  65},  // look at one side
+        {0.44f, -38, 360, 180, 540,  1f,  1f,  1f,  1f, .8f,  50},
+        {0.50f,  10, 360, 180, 180,  0f,  1f, .2f,  0f,  0f,  10},  // loose handle swings back
+        {0.56f,  35, 720, 180, 180,  0f,  1f,  0f,  0f,  0f,   0},  // blade rollover
+        {0.63f, -20, 720, 540, 180, .9f, .2f,  1f,  1f,  1f,   0},  // swap grip, other handle wraps
+        {0.70f,  30, 720, 540, 540, .2f,  1f, .3f,  0f,  0f,   0},  // second handle follows
+        {0.77f, -15, 1080, 540, 540, 0f,  1f,  0f,  0f,  0f, -30},  // aerial blade spin
+        {0.85f,  22, 1080, 540, 540, 1f,  1f,  1f,  1f,  1f, -60},  // look at the other side
+        {0.93f,  15, 1080, 540, 540, 1f,  1f,  1f,  1f,  1f, -45},
+        {1.00f,   0, 1080, 540, 540, 1f,  1f,  1f,  1f,  1f,   0},
     };
 
     private static final int STEEL = 0xD8E0E8, EDGE = 0xF8FCFF, DARK = 0x30343C, ACCENT = 0x8A3FE8,
@@ -146,28 +149,26 @@ public class BalisongClient implements ClientModInitializer {
     }
 
     private void buildHand(float[] f) {
-        // forearm, sleeve and palm
-        limb(v(22, -34, -8), v(32, -54, -8), 14, SKIN, 3);
-        limb(v(32, -54, -8), v(58, -104, -8), 17, SLEEVE, 6);
-        limb(v(17, -2, -9), v(22, -35, -9), 12, SKIN, 5);
+        // forearm, sleeve and palm, set back to leave room for long fingers
+        limb(v(42, -36, -8), v(52, -56, -8), 14, SKIN, 3);
+        limb(v(52, -56, -8), v(80, -106, -8), 17, SLEEVE, 6);
+        limb(v(36, -2, -9), v(42, -37, -9), 12, SKIN, 5);
 
-        // thumb presses the front of the handle, lifts out of the way during the flip
-        Vector3f tip = v(12, 12, 14).lerp(v(0, -9, 6), f[5]);
-        finger(v(17, -8, -3), v(12, -2, 9), tip, 7);
+        Vector3f tip = v(22, 22, 18).lerp(v(0, -9, 6), f[5]);
+        finger(v(36, -10, -3), v(20, 4, 14), tip, 6.5f);
 
-        // index to pinky wrap from behind
         for (int n = 0; n < 4; n++) {
             float grip = f[6 + n], y = -9 - n * 8;
-            Vector3f end = v(-20, y + 8 - n * 3, -10).lerp(v(-6, y, 4), grip);
-            Vector3f knuckle = v(-4, y + 3, -10).lerp(v(-5, y, -8), grip);
-            finger(v(15, y, -8), knuckle, end, n == 3 ? 5.5f : 6.5f);
+            Vector3f end = v(-36, y + 18 - n * 6, -10).lerp(v(-8, y, 5), grip);
+            Vector3f knuckle = v(0, y + 7, -14).lerp(v(2, y + 1, -17), grip);
+            finger(v(34, y, -8), knuckle, end, n == 3 ? 4.5f : 5.5f);
         }
     }
 
     private void finger(Vector3f base, Vector3f joint, Vector3f tip, float width) {
-        limb(base, joint, width, SKIN, 3);
-        limb(joint, tip, width * 0.9f, SKIN, 2);
-        Vector3f nail = new Vector3f(tip).lerp(joint, 0.2f);
+        limb(base, joint, width, SKIN, 5);
+        limb(joint, tip, width * 0.9f, SKIN, 5);
+        Vector3f nail = new Vector3f(tip).lerp(joint, 0.15f);
         limb(nail, tip, width * 0.95f, NAIL, 1);
     }
 

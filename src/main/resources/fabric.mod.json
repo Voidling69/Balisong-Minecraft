@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "name": "Balisong Flip",
   "environment": "client",
+  "mixins": ["balisong.mixins.json"],
   "entrypoints": { "client": ["com.example.balisong.BalisongClient"] },
   "depends": { "minecraft": "~26.2", "fabricloader": ">=0.19.3", "java": ">=25", "fabric-api": "*" }
 }

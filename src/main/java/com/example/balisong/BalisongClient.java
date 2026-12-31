@@ -17,19 +17,23 @@ import java.util.List;
 import org.lwjgl.glfw.GLFW;
 
 public class BalisongClient implements ClientModInitializer {
-    private static final float DURATION_MS = 1600f;
-    private static final float HOLD_MS = 600f;
+    private static final float DURATION_MS = 4200f;
+    private static final float HOLD_MS = 300f;
 
-    // time, wrist, blade, handle A, handle B, then finger grip (1 = closed): thumb, index, middle, ring, pinky
+    // time, wrist, blade, handle A, handle B, finger grip (thumb, index, middle, ring, pinky), blade tilt
     private static final float[][] FRAMES = {
-        {0.00f,   0, 180, 180, 180,  1f,  1f,  1f,  1f,  1f},
-        {0.10f,   8, 180, 180, 165,  1f,  1f, .5f, .2f,  0f},  // pinky frees the latch
-        {0.24f, -20, 180, 180,   0, .8f,  1f, .1f,  0f,  0f},  // bite handle swings up
-        {0.42f,  20, 360, 180,   0, .2f,  1f,  0f,  0f,  0f},  // thumb lifts, blade flips
-        {0.62f, -30, 360, 180, 540,  0f,  1f, .3f, .1f,  0f},  // handle wraps around
-        {0.82f,  15, 720, 180, 540, .1f,  1f, .7f, .3f, .1f},  // blade spin
-        {0.92f,  -6, 720, 180, 540,  1f,  1f,  1f, .8f, .5f},  // catch
-        {1.00f,   0, 720, 180, 540,  1f,  1f,  1f,  1f,  1f},
+        {0.00f,   0, 180, 180, 180,  1f,  1f,  1f,  1f,  1f,   0},
+        {0.07f, -20, 180, 180,   0, .8f,  1f, .1f,  0f,  0f,   0},
+        {0.13f,  20, 360, 180,   0, .2f,  1f,  0f,  0f,  0f,   0},
+        {0.20f, -30, 360, 180, 540,  0f,  1f, .3f, .1f,  0f,   0},
+        {0.27f,   0, 360, 180, 540,  1f,  1f,  1f,  1f,  1f,   0},
+        {0.38f, -30, 360, 180, 540,  1f,  1f,  1f,  1f, .7f,  62},  // show one side
+        {0.52f, -40, 360, 180, 540,  1f,  1f,  1f,  1f, .7f,  48},
+        {0.64f,  22, 360, 180, 540,  1f,  1f,  1f,  1f,  1f, -58},  // roll to the other
+        {0.77f,  30, 360, 180, 540,  1f,  1f,  1f,  1f,  1f, -45},
+        {0.85f, -15, 360, 180, 360,  0f,  1f, .2f,  0f,  0f,   0},  // loose handle flick
+        {0.93f,   8, 360, 180, 540,  1f,  1f,  1f, .8f, .4f,   0},  // catch
+        {1.00f,   0, 360, 180, 540,  1f,  1f,  1f,  1f,  1f,   0},
     };
 
     private static final int STEEL = 0xD8E0E8, EDGE = 0xF8FCFF, DARK = 0x30343C, ACCENT = 0x8A3FE8,
@@ -38,7 +42,12 @@ public class BalisongClient implements ClientModInitializer {
     private record Face(Vector3f o, Vector3f u, Vector3f v, float depth, int color) {}
 
     private final List<Face> faces = new ArrayList<>();
-    private long start = -1;
+    private static long start = -1;
+
+    // Used by the mixin to hide the normal Minecraft hand.
+    public static boolean isPlaying() {
+        return start >= 0 && Util.getMillis() - start <= DURATION_MS + HOLD_MS;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -66,8 +75,8 @@ public class BalisongClient implements ClientModInitializer {
         float[] a = FRAMES[i], b = FRAMES[i + 1];
         float p = (t - a[0]) / (b[0] - a[0]);
         p = p * p * (3 - 2 * p);
-        float[] f = new float[10];
-        for (int n = 1; n < 10; n++) f[n] = a[n] + (b[n] - a[n]) * p;
+        float[] f = new float[11];
+        for (int n = 1; n < 11; n++) f[n] = a[n] + (b[n] - a[n]) * p;
 
         faces.clear();
         buildKnife(f);
@@ -91,30 +100,49 @@ public class BalisongClient implements ClientModInitializer {
     }
 
     private void buildKnife(float[] f) {
-        // blade: spine, bright edge, stepped point
-        part(f, f[2], -3, 0, 4, 34, 1.2f, STEEL, 5);
-        part(f, f[2], 1, 0, 2, 34, 1.0f, EDGE, 5);
-        part(f, f[2], -3, 34, 4, 5, 1.2f, STEEL, 1);
-        part(f, f[2], -3, 39, 2.5f, 4, 1.2f, STEEL, 1);
-        handle(f, f[3], -5f);
-        handle(f, f[4], 1f);
-        part(f, 0, -2, -2, 4, 4, 5, GOLD, 1); // pivot pin
+        // curved blade, painted in small patches
+        for (int n = 0; n < 14; n++) {
+            float y = n * 3.2f;
+            float width = n < 9 ? 7 : 7 - (n - 8) * 1.1f; // taper to the point
+            for (int c = 0; c < 3; c++) {
+                float off = -3 + width * c / 3f, next = y + 3.2f;
+                Vector3f from = onKnife(f, f[2], curve(y) + off + width / 6, y);
+                Vector3f to = onKnife(f, f[2], curve(next) + off + width / 6, next);
+                limb(from, to, width / 3 + 0.15f, galaxy(c, n), 1);
+            }
+        }
+        handle(f, f[3], -3f);
+        handle(f, f[4], 3f);
+        limb(onKnife(f, 0, -2, 0), onKnife(f, 0, 2, 0), 5, GOLD, 1); // pivot pin
     }
 
     private void handle(float[] f, float angle, float x) {
-        for (int n = 0; n < 8; n++) {
-            int color = n == 0 || n == 7 ? GOLD : n % 2 == 0 ? ACCENT : DARK;
-            part(f, angle, x, -3 + n * 6, 4, 6, 3.5f, color, 1);
+        for (int n = 0; n < 9; n++) {
+            float y = -3 + n * 5.4f;
+            int color = n == 0 || n == 8 ? STEEL : n % 2 == 0 ? 0x4A4458 : DARK;
+            limb(onKnife(f, angle, x + curve(y), y), onKnife(f, angle, x + curve(y + 5.4f), y + 5.4f), 4, color, 1);
         }
     }
 
-    // A piece of the knife: a box hinged at the pivot, turned by its own angle and the wrist.
-    private void part(float[] f, float angle, float x, float y, float w, float h, float d, int color, int pieces) {
-        float turn = (float) -Math.toRadians(angle + f[1]);
-        Vector3f o = new Vector3f(x, y, -d / 2).rotateZ(turn);
-        Vector3f along = new Vector3f(0, h, 0).rotateZ(turn);
-        Vector3f side = new Vector3f(w, 0, 0).rotateZ(turn);
-        box(o, along, side, new Vector3f(0, 0, d), color, pieces);
+    private static float curve(float y) {
+        return y * y / 230f;
+    }
+
+    // A point on the knife: hinge angle, then wrist, then the roll that shows each side.
+    private Vector3f onKnife(float[] f, float angle, float x, float y) {
+        return new Vector3f(x, y, 0)
+                .rotateZ((float) -Math.toRadians(angle + f[1]))
+                .rotateY((float) Math.toRadians(f[10]));
+    }
+
+    // Pink galaxy colouring: dark space, purple and pink clouds, a few stars.
+    private static int galaxy(int c, int n) {
+        if ((c * 37 + n * 17) % 13 == 0) return 0xFFE8FF;
+        double cloud = Math.sin(n * 0.75 + c * 1.9) + Math.sin(n * 0.31 - c * 1.1 + 2);
+        if (cloud > 1.0) return 0xFF77D4;
+        if (cloud > 0.2) return 0xE0289E;
+        if (cloud > -0.7) return 0x6B1C8F;
+        return 0x1C0B2E;
     }
 
     private void buildHand(float[] f) {
